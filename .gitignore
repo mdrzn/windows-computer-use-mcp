@@ -10,3 +10,8 @@ build/
 .pytest_cache/
 .release-check/
 .ruff_cache/
+*.pem
+*.key
+remote/endpoint.json
+remote/bridge.json
+remote/tools.json

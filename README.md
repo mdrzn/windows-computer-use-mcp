@@ -8,7 +8,7 @@
 [![License](https://img.shields.io/badge/license-AGPLv3-6c58d5)](LICENSE)
 [![Python](https://img.shields.io/badge/Windows%20Python-3.11%2B-2478b8)](pyproject.toml)
 
-[Install](#install) · [Connect](#connect-your-agent) · [Tools](#tool-reference) · [Performance](#performance) · [Troubleshooting](#troubleshooting)
+[Install](#install) · [Connect](#connect-your-agent) · [Tools](#tool-reference) · [Remote access](remote/README.md) · [Performance](#performance) · [Troubleshooting](#troubleshooting)
 
 </div>
 
@@ -91,6 +91,10 @@ claude mcp add --scope user windows-computer-use-mcp -- (Resolve-Path .venv\Scri
 Restart the client and try a read-only request first.
 
 > Use Windows Computer Use MCP to list windows. Take a screenshot of my blank editor and tell me which controls you can see. Do not send input.
+
+## Optional remote access
+
+Run Codex or Claude Code on Linux while the Windows PC handles desktop input and local inference. The [Tailscale bridge](remote/README.md) uses mutual TLS, separate client certificates, a read-only mode and a local pause switch. It is disabled by default.
 
 ## Tool reference
 

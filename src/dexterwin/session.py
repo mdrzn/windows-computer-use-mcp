@@ -20,7 +20,7 @@ from PIL import ImageDraw
 from vla_protocol import messages as thin
 from websockets.sync.client import connect
 
-from . import capture, winapi
+from . import access, capture, winapi
 from .model_server import URL
 
 log = logging.getLogger("dexterwin.session")
@@ -177,6 +177,7 @@ class Client:
         expected = winapi.cursor_pos()
 
         def guard(point=None):
+            access.check()
             if hwnd is not None:
                 winapi.check_focus(hwnd)
                 if winapi.visible_rect(hwnd) != wanted:
@@ -190,6 +191,7 @@ class Client:
         self.open()
         if hwnd is not None:
             winapi.check_focus(hwnd)
+        access.check()
         rect = self.set_view(wanted)
         x0, y0, x1, y1 = rect
         log.info("view: wanted %s -> capture %s (%dx%d)", wanted, rect, x1 - x0, y1 - y0)

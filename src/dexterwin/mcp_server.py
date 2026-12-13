@@ -12,7 +12,7 @@ from typing import Literal
 from mcp.server.mcpserver import Image, MCPServer
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import capture, winapi
+from . import access, capture, winapi
 from .model_server import BASE, ModelServer, exclusive, port_open
 from .session import Client
 
@@ -67,12 +67,14 @@ def _window(window):
     if len(matches) != 1:
         raise ValueError("Window missing or ambiguous. Use a unique ID from windows.")
     w = matches[0]
+    access.check()
     winapi.bring_to_front(w.hwnd)
     winapi.check_focus(w.hwnd)
     return w
 
 
 def _bounds(w):
+    access.check()
     winapi.check_focus(w.hwnd)
     return winapi.visible_rect(w.hwnd)
 
@@ -230,6 +232,7 @@ def _run(w, steps):
     expected = winapi.cursor_pos()
 
     def check(point=None):
+        access.check()
         if rect != _bounds(w):
             raise RuntimeError("Window moved or resized")
         if max(abs(a - b) for a, b in zip(expected, winapi.cursor_pos())) > 3:
