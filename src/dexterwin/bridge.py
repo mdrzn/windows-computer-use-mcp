@@ -46,6 +46,19 @@ def error(message):
 class Bridge:
     def __init__(self, root, config):
         self.root = root
+        desktop = config.get("desktop", "current")
+        if desktop not in ("current", "child", "choose"):
+            raise ValueError("Invalid desktop mode")
+        self.desktop = desktop
+        self.router = None
+        if desktop == "child":
+            from .child import Router
+
+            self.router = Router(remote=True)
+        elif desktop == "choose":
+            from .choice import Choice
+
+            self.router = Choice(remote=True)
         self.peer = address(config["peer"])
         self.host = address(config["host"])
         self.port = int(config["port"])
@@ -75,6 +88,8 @@ class Bridge:
         if (
             name not in allowed
             or not isinstance(args, dict)
+            or ("desktop" in args and self.desktop != "choose")
+            or (args.get("desktop") == "main" and allowed == READ_ONLY)
             or not re.fullmatch("[0-9a-f]{32}", sid)
         ):
             return error("Remote tool or session not allowed")
@@ -84,7 +99,7 @@ class Bridge:
             return error("Remote desktop paused or locked")
         self.busy = True
         access.cancelled.clear()
-        if name != "status" and self.owner != (label, sid):
+        if self.owner != (label, sid):
             app._views.clear()
             self.owner = (label, sid)
         started = time.monotonic()
@@ -120,9 +135,11 @@ class Bridge:
                 marker.touch()
             LOG.info("Client %s tool %s elapsed %.2f s", label, name, time.monotonic() - started)
 
-    @staticmethod
-    def call(name, args):
+    def call(self, name, args):
         access.check()
+        if self.router is not None:
+            result = self.router.call(name, args, self.owner)
+            return result.model_dump(by_alias=True, mode="json", exclude_none=True)
         try:
             result = asyncio.run(app.mcp.call_tool(name, args))
         except Exception as exc:
@@ -187,7 +204,8 @@ async def catalog():
 
 
 def main():
-    if sys.argv[1:] == ["catalog"]:
+    if sys.argv[1:] in (["catalog"], ["catalog", "choose"]):
+        app.mcp.choice = len(sys.argv) == 3
         print(json.dumps(asyncio.run(catalog())))
         return
     with exclusive(ROOT / "bridge.lock"):

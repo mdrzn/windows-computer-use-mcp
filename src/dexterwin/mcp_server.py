@@ -27,7 +27,30 @@ log.setLevel(logging.INFO)
 log.propagate = False
 log.addHandler(handler)
 winapi.make_dpi_aware()
-mcp = MCPServer(
+
+
+class DesktopServer(MCPServer):
+    router = None
+    choice = False
+
+    async def list_tools(self):
+        tools = await super().list_tools()
+        if self.choice:
+            from .choice import offer_choice
+
+            return offer_choice(tools)
+        return tools
+
+    async def direct(self, name, arguments):
+        return await super().call_tool(name, arguments)
+
+    async def call_tool(self, name, arguments, context=None):
+        if self.router is not None:
+            return await self.router.local(name, arguments)
+        return await super().call_tool(name, arguments, context)
+
+
+mcp = DesktopServer(
     "windows-computer-use-mcp",
     instructions=(
         "Use only windows requested by the user. Get an ID from windows, then inspect screenshot. "
@@ -58,6 +81,7 @@ def _window(window):
     matches = [
         w
         for w in winapi.list_windows()
+        if access.allowed(w)
         if (
             str(w.hwnd) == window
             if window.isdigit()
@@ -130,7 +154,9 @@ def _point(w, x, y):
 def windows() -> str:
     """List visible windows with ID, process, physical size and title."""
     return "id\tprocess\tsize\ttitle\n" + "\n".join(
-        f"{w.hwnd}\t{w.process}\t{w.size[0]}x{w.size[1]}\t{w.title}" for w in winapi.list_windows()
+        f"{w.hwnd}\t{w.process}\t{w.size[0]}x{w.size[1]}\t{w.title}"
+        for w in winapi.list_windows()
+        if access.allowed(w)
     )
 
 
@@ -148,6 +174,7 @@ def status() -> dict:
     state = _server.status()
     ready = state.get("phase") in ("busy", "ready")
     return {
+        "desktop": "child" if access.child_id else "main" if access.main_guard else "current",
         "phase": state.get("phase", "external" if not state and port_open() else "stopped"),
         "load_s": state.get("load_s"),
         "vram_mib": state.get("vram_mib"),
@@ -243,6 +270,10 @@ def _run(w, steps):
     # Resolve all coordinates before sending any input.
     planned = []
     for step in steps:
+        if access.child_id and step.op == "press_keys":
+            keys = {k.lower() for k in step.keys or []}
+            if "win" in keys or ({"ctrl", "shift"} <= keys and keys & {"esc", "escape"}):
+                raise ValueError("System shortcut unavailable in child mode")
         if (
             step.op == "type_text"
             and step.text is None

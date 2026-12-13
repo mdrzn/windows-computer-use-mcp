@@ -1,6 +1,6 @@
 [project]
 name = "windows-computer-use-mcp"
-version = "1.0.0"
+version = "1.1.0"
 description = "Windows Computer Use MCP for Claude Code and Codex with optional local Dexter-1 gestures"
 readme = "README.md"
 classifiers = ["Operating System :: Microsoft :: Windows"]
@@ -12,6 +12,7 @@ dependencies = [
     "mss>=10.2,<11",
     "pillow>=10",
     "pydantic>=2,<3",
+    "pywin32; sys_platform == 'win32'",
     "websockets>=16,<17",
 ]
 

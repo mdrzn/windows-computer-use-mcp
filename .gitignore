@@ -15,3 +15,9 @@ build/
 remote/endpoint.json
 remote/bridge.json
 remote/tools.json
+# Private runtime state and local browser data
+**/ChromeData/
+**/User Data/
+*.pfx
+*.p12
+*.rdp

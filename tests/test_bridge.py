@@ -59,3 +59,27 @@ class Remote(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(result["isError"])
             self.assertNotIn("private", str(result))
             self.assertFalse(self.service.busy)
+
+    async def test_child_only(self):
+        from dexterwin.child import failure
+
+        self.service.router = unittest.mock.Mock()
+        self.service.router.call.return_value = failure("Unavailable")
+        with patch.object(bridge.app.mcp, "call_tool") as current:
+            result = await self.service.dispatch(self.req, self.reader, b"pin")
+            self.assertTrue(result["isError"])
+            current.assert_not_called()
+            self.service.router.call.assert_called_once_with("windows", {}, ("test", "a" * 32))
+
+    def test_unknown_desktop(self):
+        with self.assertRaises(ValueError):
+            bridge.Bridge(self.service.root, {"desktop": "chlid"})
+
+    async def test_stale_catalog_and_read_only(self):
+        for mode, target in [("current", "child"), ("choose", "main")]:
+            self.service.desktop = mode
+            req = dict(self.req, name="status", arguments={"desktop": target})
+            with patch.object(self.service, "call") as call:
+                result = await self.service.dispatch(req, self.reader, b"pin")
+                self.assertTrue(result["isError"])
+                call.assert_not_called()

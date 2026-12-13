@@ -12,6 +12,12 @@ Windows desktop ── tools ── dexterwin.bridge
 
 The adapter lists the tools from a local catalog. Each call opens a separate authenticated TLS 1.3 connection. A successful tool listing alone does not establish that the PC is reachable. Use `status` for that check. The adapter does not replay interrupted input.
 
+## Choose the Windows desktop
+
+By default the bridge controls its current desktop. For a separate pointer and keyboard, follow the [child session guide](../child/README.md) and add a top-level `"desktop": "child"` field to the Windows `bridge.json`. Restart the bridge on the console. Verify that `status` reports `"desktop": "child"`. Closing the viewer makes the child unavailable to every account. Only the Windows operator can change the route by editing the configuration and restarting the bridge.
+
+For [both desktops](../child/README.md#allow-both-desktops), use `"desktop": "choose"` on Windows. The child remains the default. Main access requires a local confirmation for that client session. Read-only clients cannot request the main desktop in this mode. Generate the matching tool catalog with `uv run --locked python -m dexterwin.bridge catalog choose` in step 4, copy it to each adapter as `tools.json`, then restart the adapters. Keep the original `catalog` command for current or child-only mode.
+
 ## Before enabling
 
 Use only with trusted accounts and machines. An account with full control can interact with applications signed into the Windows desktop. Even a read-only client can focus windows and see titles, overlays and private content. A Linux administrator can access credentials held by local users. Keep the two machines on a private tailnet, restrict the network policy and firewall to the two devices, and keep both private keys out of Git.

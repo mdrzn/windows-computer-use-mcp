@@ -8,11 +8,19 @@
 [![License](https://img.shields.io/badge/license-AGPLv3-6c58d5)](LICENSE)
 [![Python](https://img.shields.io/badge/Windows%20Python-3.11%2B-2478b8)](pyproject.toml)
 
-[Install](#install) · [Connect](#connect-your-agent) · [Tools](#tool-reference) · [Remote access](remote/README.md) · [Performance](#performance) · [Troubleshooting](#troubleshooting)
+[Install](#install) · [Connect](#connect-your-agent) · [Tools](#tool-reference) · [Child desktop](child/README.md) · [Remote access](remote/README.md) · [Performance](#performance) · [Troubleshooting](#troubleshooting)
 
 </div>
 
 Use Claude Code, Codex or another stdio MCP client to interact with a Windows app. Point at an exact pixel in a screenshot, or describe one mouse gesture in English and let [Dexter-1](https://github.com/Steelman-Labs/dexter) find the target.
+
+### Keep using your mouse while the agent works
+
+[Child desktop mode](child/README.md) gives the agent a separate 1080p Windows session with its own pointer and keyboard focus. Open the viewer, sign in and use the `child` command with your MCP client. You can minimize the viewer. Closing it stops new child calls without redirecting them to your desktop.
+
+Want both desktops? Use `choose` to default to the child and [require local approval](child/README.md#allow-both-desktops) for main access.
+
+Both sessions run under your Windows account and share access to files. The [setup guide](child/README.md#chrome) includes a separate Chrome shortcut for persistent browser profiles.
 
 ### From PowerShell to Notepad
 

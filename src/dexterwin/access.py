@@ -20,12 +20,49 @@ def unlocked():
         return bool(
             user.GetUserObjectInformationW(c.c_void_p(desktop), 2, name, c.sizeof(name), None)
             and name.value.lower() == "default"
-            and user.GetForegroundWindow()
+            and (child_id is not None or user.GetForegroundWindow())
         )
     finally:
         user.CloseDesktop(c.c_void_p(desktop))
 
 
 def check():
+    if main_guard is not None and not main_guard():
+        raise RuntimeError("Main access expired or interrupted")
+    if child_id is not None and (not child_connected() or not unlocked()):
+        raise RuntimeError("Child desktop disconnected or locked")
     if pause_file is not None and (cancelled.is_set() or pause_file.exists() or not unlocked()):
         raise RuntimeError("Remote control interrupted or desktop locked")
+
+
+main_guard = None
+child_id = None
+child_connected = None
+BLOCKED = {
+    "taskmgr.exe",
+    "cmd.exe",
+    "powershell.exe",
+    "powershell_ise.exe",
+    "pwsh.exe",
+    "windowsterminal.exe",
+    "conhost.exe",
+    "mmc.exe",
+    "regedit.exe",
+    "wsl.exe",
+}
+
+
+def allowed(window):
+    if child_id is None:
+        return True
+    import win32api
+    import win32process
+    import win32ts
+
+    if not window.process or window.process.lower() in BLOCKED:
+        return False
+    try:
+        _, pid = win32process.GetWindowThreadProcessId(window.hwnd)
+        return bool(pid and win32ts.ProcessIdToSessionId(pid) == child_id)
+    except win32api.error:
+        return False
