@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+captures/
+logs/
+.env*
+*.log
+dist/
+build/
+.pytest_cache/
+.release-check/
+.ruff_cache/
