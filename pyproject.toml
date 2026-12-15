@@ -1,6 +1,6 @@
 [project]
 name = "windows-computer-use-mcp"
-version = "1.1.0"
+version = "1.2.0"
 description = "Windows Computer Use MCP for Claude Code and Codex with optional local Dexter-1 gestures"
 readme = "README.md"
 classifiers = ["Operating System :: Microsoft :: Windows"]

@@ -41,7 +41,9 @@ Closing the viewer disconnects the session. Signing out inside the viewer ends i
 
 ## Allow both desktops
 
-Use `args = ["choose"]` instead of `["child"]` for local stdio. For remote use, follow the [bridge instructions](../remote/README.md#choose-the-windows-desktop). Every tool gets an optional `desktop` parameter.
+For main by default with Windows approval and 21 optional desktop-wide tools, see the [automation guide](../docs/automation.md).
+
+Use `args = ["choose"]` instead of `["child"]` for local stdio. For remote use, follow the [bridge instructions](../remote/README.md#choose-the-windows-desktop). Each desktop tool gets an optional `desktop` parameter.
 
 | Request | Behavior |
 | --- | --- |
@@ -50,13 +52,13 @@ Use `args = ["choose"]` instead of `["child"]` for local stdio. For remote use, 
 | `windows(desktop="main")` | Lists main windows only while approval is valid |
 | `screenshot(window="…", desktop="main")` | Takes a fresh main screenshot after approval |
 
-Only request main access when the user explicitly asks for it. No response within 30 seconds counts as a refusal. Approval lasts ten minutes for one local server process or one remote account and client session. A new approved remote session replaces the previous grant. Restart the server or bridge to clear approval early. Remote read-only accounts stay on the child. Keep the existing pause switch available.
+Only request main access when the user explicitly asks for it. No response within 30 seconds counts as a refusal. Approval lasts 30 minutes from confirmation for one local server process or one remote account and client session. A new approved remote session replaces the previous grant. Call `release_main()` when the task ends to revoke your session’s approval immediately. This leaves the child running. Local approval ends with the MCP process. The updated Linux adapter attempts to release approval on normal shutdown. If the connection drops, the bridge is busy or the adapter is killed, the original deadline still applies. Remote read-only accounts stay on the child. Keep the existing pause switch available.
 
 Desktop selection is explicit on **each** tool call. Always inspect the target again after switching. The child never needs to be connected for an explicitly approved main request. Use `child` mode to disable main requests entirely. The dialog is an operator check for trusted clients, not a security boundary against other software running under your account.
 
 ## Chrome
 
-Run `.\child\chrome.ps1` once as the Windows user to add **Chrome Child** to Start. Use it inside the child only. The shortcut is visible in both sessions and launches Chrome wherever you click it. It keeps persistent data under `%LOCALAPPDATA%\dexter-win\ChromeData`. The usual Chrome shortcut stays unchanged.
+Run `.\child\chrome.ps1` once as the Windows user to register a limited, on-demand task. Use **Open Chrome Child** in the viewer to launch Chrome inside the active child. If you already have a compatible Chrome Child shortcut, the task reuses its data directory. Otherwise setup adds **Chrome Child** to Start. Use the Start shortcut inside the child only. Avoid pinning the browser to the shared taskbar. A generated pin may omit the custom data directory. The shortcut is visible in both sessions and launches Chrome wherever you click it. New profiles default to `%LOCALAPPDATA%\dexter-win\ChromeData`. The usual Chrome shortcut stays unchanged.
 
 Add profiles and sign in manually. With multiple profiles, enable **Show on startup** in Chrome's picker. Browser sessions remain independent. [Chrome instances cannot share a live data directory](https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md). No profile files are copied or merged.
 

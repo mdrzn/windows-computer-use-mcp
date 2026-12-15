@@ -10,7 +10,7 @@ import ssl
 import sys
 import time
 
-from . import access, mcp_server as app
+from . import access, automation, mcp_server as app
 from .model_server import BASE, exclusive
 
 ROOT = BASE / "remote"
@@ -47,7 +47,7 @@ class Bridge:
     def __init__(self, root, config):
         self.root = root
         desktop = config.get("desktop", "current")
-        if desktop not in ("current", "child", "choose"):
+        if desktop not in ("current", "child", "choose", "choose-main"):
             raise ValueError("Invalid desktop mode")
         self.desktop = desktop
         self.router = None
@@ -55,13 +55,16 @@ class Bridge:
             from .child import Router
 
             self.router = Router(remote=True)
-        elif desktop == "choose":
+        elif desktop in ("choose", "choose-main"):
             from .choice import Choice
 
-            self.router = Choice(remote=True)
+            self.router = Choice(
+                remote=True, default="main" if desktop == "choose-main" else "child"
+            )
         self.peer = address(config["peer"])
         self.host = address(config["host"])
         self.port = int(config["port"])
+        self.system_clients = set()
         self.clients = {}
         for label, options in config["clients"].items():
             if not re.fullmatch(r"[a-zA-Z0-9_-]{1,48}", label):
@@ -70,6 +73,10 @@ class Bridge:
             if pin in self.clients:
                 raise ValueError("Each account needs a unique certificate")
             allowed = TOOLS if options.get("read_only") is False else READ_ONLY
+            if desktop in ("choose", "choose-main") and allowed == TOOLS:
+                allowed = allowed | {"release_main"} | automation.NAMES.keys()
+                if options.get("allow_system") is True:
+                    self.system_clients.add(pin)
             self.clients[pin] = (label, allowed)
         if not self.clients:
             raise ValueError("No trusted clients")
@@ -88,13 +95,22 @@ class Bridge:
         if (
             name not in allowed
             or not isinstance(args, dict)
-            or ("desktop" in args and self.desktop != "choose")
-            or (args.get("desktop") == "main" and allowed == READ_ONLY)
+            or ("desktop" in args and self.desktop not in ("choose", "choose-main"))
+            or (automation.sensitive(name, args) and client not in self.system_clients)
+            or (
+                args.get("desktop", "main" if self.desktop == "choose-main" else "child") == "main"
+                and self.desktop in ("choose", "choose-main")
+                and allowed == READ_ONLY
+            )
             or not re.fullmatch("[0-9a-f]{32}", sid)
         ):
             return error("Remote tool or session not allowed")
         if self.busy:
             return error("Windows desktop busy. Inspect the window before another action.")
+        if name == "release_main":
+            # A paused or locked console must still accept revocation.
+            result = self.router.call(name, args, (label, sid))
+            return result.model_dump(by_alias=True, mode="json", exclude_none=True)
         if self.disabled():
             return error("Remote desktop paused or locked")
         self.busy = True
@@ -204,8 +220,9 @@ async def catalog():
 
 
 def main():
-    if sys.argv[1:] in (["catalog"], ["catalog", "choose"]):
+    if sys.argv[1:] in (["catalog"], ["catalog", "choose"], ["catalog", "choose-main"]):
         app.mcp.choice = len(sys.argv) == 3
+        app.mcp.default_desktop = "main" if sys.argv[-1] == "choose-main" else "child"
         print(json.dumps(asyncio.run(catalog())))
         return
     with exclusive(ROOT / "bridge.lock"):

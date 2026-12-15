@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# Create a distinct Start menu entry. The normal Chrome shortcut stays unchanged.
+# Register a manual, limited task for the viewer. Keep an existing Chrome Child profile.
 $ErrorActionPreference = 'Stop'
 $exe = @($env:ProgramFiles, $env:LOCALAPPDATA, ${env:ProgramFiles(x86)}) |
     Where-Object { $_ } |
@@ -7,9 +7,24 @@ $exe = @($env:ProgramFiles, $env:LOCALAPPDATA, ${env:ProgramFiles(x86)}) |
     Where-Object { Test-Path $_ } | Select-Object -First 1
 if (!$exe) { throw 'Google Chrome was not found' }
 $path = Join-Path ([Environment]::GetFolderPath('Programs')) 'Chrome Child.lnk'
-if (Test-Path $path) { throw 'Chrome Child already exists. Keeping the existing shortcut.' }
 $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($path)
-$shortcut.TargetPath = $exe
 $profile = Join-Path $env:LOCALAPPDATA 'dexter-win\ChromeData'
-$shortcut.Arguments = '--user-data-dir="' + $profile + '" --no-first-run --no-default-browser-check --start-maximized'
-$shortcut.Save()
+if (Test-Path $path) {
+    if ($shortcut.TargetPath -ne $exe -or $shortcut.Arguments -notmatch '^--user-data-dir="([^"]+)"( |$)') {
+        throw 'Unrecognized Chrome Child shortcut. No changes made.'
+    }
+    $profile = [IO.Path]::GetFullPath($Matches[1])
+    if (!( $profile.StartsWith("$env:LOCALAPPDATA\", [StringComparison]::OrdinalIgnoreCase)) -or
+        (Split-Path $profile -Leaf) -ne 'ChromeData') { throw 'Unexpected Chrome data directory' }
+}
+$options = '--user-data-dir="' + $profile + '" --no-first-run --no-default-browser-check --start-maximized'
+$user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+$action = New-ScheduledTaskAction -Execute $exe -Argument $options
+$principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances Parallel
+Register-ScheduledTask -TaskName 'WindowsMCP-ChromeChild' -Action $action -Principal $principal -Settings $settings -Force | Out-Null
+if (!(Test-Path $path)) {
+    $shortcut.TargetPath = $exe
+    $shortcut.Arguments = $options
+    $shortcut.Save()
+}

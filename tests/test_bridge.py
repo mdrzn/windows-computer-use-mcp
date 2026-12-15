@@ -83,3 +83,22 @@ class Remote(unittest.IsolatedAsyncioTestCase):
                 result = await self.service.dispatch(req, self.reader, b"pin")
                 self.assertTrue(result["isError"])
                 call.assert_not_called()
+
+    async def test_main_permissions(self):
+        self.service.desktop = "choose-main"
+        with patch.object(self.service, "call") as call:
+            for name in ("windows", "ui_snapshot", "system_files"):
+                result = await self.service.dispatch(dict(self.req, name=name), self.reader, b"pin")
+                self.assertTrue(result["isError"])
+            self.service.clients[b"pin"] = ("test", {"system_files", "ui_app"})
+            for name in ("system_files", "ui_app"):
+                result = await self.service.dispatch(dict(self.req, name=name), self.reader, b"pin")
+                self.assertTrue(result["isError"])
+            call.assert_not_called()
+            self.service.system_clients.add(b"pin")
+            call.return_value = {"isError": False}
+            result = await self.service.dispatch(
+                dict(self.req, name="system_files"), self.reader, b"pin"
+            )
+            self.assertFalse(result["isError"])
+            call.assert_called_once()

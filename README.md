@@ -14,6 +14,10 @@
 
 Use Claude Code, Codex or another stdio MCP client to interact with a Windows app. Point at an exact pixel in a screenshot, or describe one mouse gesture in English and let [Dexter-1](https://github.com/Steelman-Labs/dexter) find the target.
 
+### Automate forms and wait for UI changes
+
+The optional [Windows automation integration](docs/automation.md) adds 21 CursorTouch tools for accessibility snapshots, browser DOM extraction, bulk edits, local waits and system operations. Use `choose-main` for approved main access by default and select the child per call. System operations require separate confirmation.
+
 ### Keep using your mouse while the agent works
 
 [Child desktop mode](child/README.md) gives the agent a separate 1080p Windows session with its own pointer and keyboard focus. Open the viewer, sign in and use the `child` command with your MCP client. You can minimize the viewer. Closing it stops new child calls without redirecting them to your desktop.

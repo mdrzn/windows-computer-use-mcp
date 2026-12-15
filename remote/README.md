@@ -14,6 +14,8 @@ The adapter lists the tools from a local catalog. Each call opens a separate aut
 
 ## Choose the Windows desktop
 
+For main by default with Windows approval and 21 optional desktop-wide tools, see the [automation guide](../docs/automation.md).
+
 By default the bridge controls its current desktop. For a separate pointer and keyboard, follow the [child session guide](../child/README.md) and add a top-level `"desktop": "child"` field to the Windows `bridge.json`. Restart the bridge on the console. Verify that `status` reports `"desktop": "child"`. Closing the viewer makes the child unavailable to every account. Only the Windows operator can change the route by editing the configuration and restarting the bridge.
 
 For [both desktops](../child/README.md#allow-both-desktops), use `"desktop": "choose"` on Windows. The child remains the default. Main access requires a local confirmation for that client session. Read-only clients cannot request the main desktop in this mode. Generate the matching tool catalog with `uv run --locked python -m dexterwin.bridge catalog choose` in step 4, copy it to each adapter as `tools.json`, then restart the adapters. Keep the original `catalog` command for current or child-only mode.

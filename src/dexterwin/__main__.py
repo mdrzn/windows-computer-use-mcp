@@ -16,12 +16,13 @@ def main() -> None:
 
         mcp.router = Router()
         mcp.run()
-    elif cmd == "choose" and len(sys.argv) == 2:
+    elif cmd in ("choose", "choose-main") and len(sys.argv) == 2:
         from .choice import Choice
         from .mcp_server import mcp
 
         mcp.choice = True
-        mcp.router = Choice()
+        mcp.default_desktop = "main" if cmd == "choose-main" else "child"
+        mcp.router = Choice(default=mcp.default_desktop)
         mcp.run()
     elif cmd == "serve":
         from .model_server import ModelServer
@@ -29,7 +30,7 @@ def main() -> None:
         ModelServer().ensure()
         print("Dexter-1 server ready")
     else:
-        raise SystemExit("usage: dexter-win [mcp|child|choose|serve]")
+        raise SystemExit("usage: dexter-win [mcp|child|choose|choose-main|serve]")
 
 
 if __name__ == "__main__":

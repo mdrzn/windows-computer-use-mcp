@@ -84,6 +84,7 @@ class DesktopChoice(unittest.TestCase):
         from dexterwin import choice
 
         self.route = choice.Choice(remote=True)
+        self.route.notice = Mock()
         self.client = ("alice", "a" * 32)
         self.main = {"desktop": "main"}
         self.enterContext(patch.object(access, "unlocked", return_value=True))
@@ -126,3 +127,21 @@ class DesktopChoice(unittest.TestCase):
             self.assertFalse(confirm("test"))
             self.assertFalse(confirm("test"))
             self.assertTrue(confirm("test"))
+
+    def test_fixed_deadline_and_release(self):
+        with patch("dexterwin.choice.time.monotonic", return_value=100) as clock:
+            self.route.call("status", self.main, self.client)
+            self.assertEqual(self.route.until, 1900)
+            clock.return_value = 1899
+            self.assertEqual(self.route.call("windows", self.main, self.client), "approved")
+            clock.return_value = 1900
+            self.assertTrue(self.route.call("windows", self.main, self.client).is_error)
+
+    def test_only_owner_can_release(self):
+        self.route.call("status", self.main, self.client)
+        self.route.call("release_main", {}, ("alice", "b" * 32))
+        self.assertEqual(self.route.call("windows", self.main, self.client), "approved")
+        with patch.object(access, "unlocked", return_value=False):
+            self.assertFalse(self.route.call("release_main", {}, self.client).is_error)
+        self.assertTrue(self.route.call("windows", self.main, self.client).is_error)
+        self.prompt.assert_called_once()
