@@ -1,6 +1,6 @@
 # Windows automation with a selectable desktop
 
-The optional integration runs [CursorTouch Windows-MCP](https://github.com/CursorTouch/Windows-MCP/tree/b4733e65edf49b401cb3dd507e6a8ef1daa4284d) as a local stdio subprocess. Its [MIT license](https://github.com/CursorTouch/Windows-MCP/blob/b4733e65edf49b401cb3dd507e6a8ef1daa4284d/LICENSE.md) remains in the separate checkout. The adapter exposes 21 tools alongside the original 14 and `release_main`. No new HTTP listener, model or graphics driver is required. The backend runs with analytics disabled.
+The optional integration runs [CursorTouch Windows-MCP](https://github.com/CursorTouch/Windows-MCP/tree/b4733e65edf49b401cb3dd507e6a8ef1daa4284d) as a local stdio subprocess. Its [MIT license](https://github.com/CursorTouch/Windows-MCP/blob/b4733e65edf49b401cb3dd507e6a8ef1daa4284d/LICENSE.md) remains in the separate checkout. The adapter exposes 21 upstream tools and two local tools alongside the original 14 and `release_main`. No new HTTP listener, model or graphics driver is required. The backend runs with analytics disabled.
 
 ## Install
 
@@ -50,3 +50,30 @@ To return to the original toolset, change the client argument and bridge route b
 ## Optional Windows regression test
 
 After installing the automation backend, run `.\.venv\Scripts\python.exe tests\automation_check.py` from the repository root. This exercises the backend over stdio with simulated clicks and a simulated user interruption. It checks recovery without replaying the blocked click. The test substitutes native drawing and input, so it cannot verify how the border or banner looks on your monitor.
+
+## One-off sequences
+
+Use `status(desktop="main")` for approval. Select the intended foreground window first. Prefer its numeric ID as a string. This example waits for the named field in an already active editor and types into it.
+
+```json
+{
+  "window": "42",
+  "desktop": "main",
+  "steps": [
+    {"op": "wait", "target": "Search", "seconds": 4},
+    {"op": "click", "target": "Search"},
+    {"op": "keys", "keys": ["ctrl", "a"]},
+    {"op": "type", "text": "release notes"}
+  ],
+  "capture": true
+}
+```
+
+- Send this object to `ui_sequence`. It accepts 1–12 steps, validates the plan before execution and checks a 45-second deadline between operations. In-flight backend calls can take longer. No plans are stored. No rollback occurs on failure. Inspect before continuing.
+- Optional top-level `launch` accepts an app name. It requires the same separate approval and remote system permission as launching via `ui_app`. The plan waits for the specified foreground window. There is no system command step.
+- Use `wait_window` with a `target` title fragment, executable name or window ID for an expected foreground change such as a Save As dialog. It never brings a window forward. Type and keys operate on current focus. Insert explicit waits before dependent actions.
+- Named targets use exact, case-insensitive accessibility names. Supported browsers try the page first, then the window tree. A supported button can be invoked directly. Otherwise a verified accessible control may use a pointer click. Ambiguous matches, incomplete trees and uncertain input results stop execution.
+- A missing name stops the plan by default. For that case only, a click can specify either `desktop_point: [x,y]` in physical desktop pixels, or `fallback: "dexter"` as the last step. Dexter needs a running or startable model. Never repeat a click because the screen looks unchanged.
+- `capture` defaults to false. With capture enabled, an optional `since` value requests differences against the last full frame. Keep that same baseline for consecutive patches. A stale token, changed window geometry or large difference yields a new full frame. The comparison uses the scaled RGB image before JPEG encoding. A single baseline is kept in process memory, cleared when main approval ends or the owner changes. Capture and comparison still happen locally.
+- Call `ui_preview` with `{"window":"42","targets":["Search","Next"]}` to annotate a window screenshot and briefly display numbered, click-through markers. Set `show` to false for the image only. Numbers follow request order and cannot be passed as snapshot labels. Preview never clicks.
+- Call `release_main` when finished. Desktop-wide lookup and input remain main-only. Frame comparison also works in the child session.

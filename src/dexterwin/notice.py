@@ -3,6 +3,7 @@
 
 import ctypes
 import threading
+import time
 
 import win32api
 import win32con as wc
@@ -15,8 +16,13 @@ class Notice:
     def __init__(self):
         self.thread = None
         self.windows = []
+        self.markers = None
+
+    def preview(self, hwnd, points):
+        self.markers = (hwnd, time.monotonic() + 2.5, points)
 
     def hide(self):
+        self.markers = None
         if self.thread is not None:
             self.stop.set()
             self.thread.join(2)
@@ -51,6 +57,8 @@ class Notice:
             desc.lfWeight = 600
             font = gui.CreateFontIndirect(desc)
 
+            labels = {}
+
             def paint(hwnd, msg, wparam, lparam):
                 dc, ps = gui.BeginPaint(hwnd) if msg == wc.WM_PAINT else (wparam, None)
                 try:
@@ -64,7 +72,7 @@ class Notice:
                     gui.SetTextColor(dc, win32api.RGB(226, 242, 255))
                     gui.DrawText(
                         dc,
-                        "AI is controlling this computer",
+                        labels.get(hwnd, "AI is controlling this computer"),
                         -1,
                         rect,
                         wc.DT_CENTER | wc.DT_VCENTER | wc.DT_SINGLELINE,
@@ -92,11 +100,13 @@ class Notice:
                 | wc.WS_EX_TOPMOST
             )
 
-            def panel(x, y, w, h, rounded=False):
+            def panel(x, y, w, h, rounded=False, label=None):
                 hwnd = gui.CreateWindowEx(
                     flags, key, "", wc.WS_POPUP, x, y, w, h, 0, 0, instance, None
                 )
                 self.windows.append(hwnd)
+                if label:
+                    labels[hwnd] = label
                 if rounded:
                     gui.SetWindowRgn(hwnd, gui.CreateRoundRectRgn(0, 0, w, h, h, h), True)
                 gui.SetLayeredWindowAttributes(hwnd, 0, 255, wc.LWA_ALPHA)
@@ -113,9 +123,25 @@ class Notice:
                 panel(right - thickness, top + thickness, thickness, bottom - top - 2 * thickness)
                 left, top, right, _ = info["Work"]
                 panel((left + right - width) // 2, top + 8, width, height, rounded=True)
+            active = None
             self.ready.set()
             while not self.stop.wait(0.05):
                 gui.PumpWaitingMessages()
+                markers = self.markers
+                if markers and (
+                    time.monotonic() >= markers[1] or gui.GetForegroundWindow() != markers[0]
+                ):
+                    markers = None
+                if active is not markers:
+                    for hwnd in list(labels):
+                        gui.DestroyWindow(hwnd)
+                        self.windows.remove(hwnd)
+                        labels.pop(hwnd)
+                    if markers:
+                        size = round(26 * scale)
+                        for number, (x, y) in markers[2]:
+                            panel(x - size // 2, y - size // 2, size, size, True, str(number))
+                    active = markers
                 if access.pause_file is not None and (
                     access.cancelled.is_set() or access.pause_file.exists()
                 ):

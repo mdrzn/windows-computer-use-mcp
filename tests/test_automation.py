@@ -106,3 +106,12 @@ class Integrated(unittest.TestCase):
         self.route.notice.hide.assert_called_once()
         self.route.expire(self.route.until)
         self.assertEqual(self.route.notice.hide.call_count, 2)
+
+    def test_scoped_plan_and_preview(self):
+        for tool in automation.SMART:
+            self.assertTrue(self.route.call(tool, {}).is_error)
+            self.assertTrue(self.route.call(tool, {"desktop": "child"}).is_error)
+        self.route.call("status", {})
+        self.assertTrue(self.route.call("ui_sequence", {"launch": "demo", "steps": []}).is_error)
+        self.confirm.assert_called_once()
+        self.backend.call.assert_not_called()

@@ -50,9 +50,13 @@ SYSTEM = frozenset(name for name in NAMES if name.startswith("system_")) | {
 }
 
 
+SMART = {"ui_sequence", "ui_preview"}
+
+
 def sensitive(name, args):
     return (
         name in SYSTEM
+        or (name == "ui_sequence" and args.get("launch") is not None)
         or args.get("save_path") is not None
         or (name == "ui_app" and args.get("mode") not in ("resize", "switch"))
     )
@@ -88,7 +92,9 @@ def tools():
                 input_schema=spec["inputSchema"],
             )
         )
-    return result
+    from .sequence import catalog
+
+    return result + catalog()
 
 
 def _read(stream, inbox):
@@ -207,7 +213,7 @@ class Backend:
         self._send(dict(jsonrpc="2.0", method="notifications/initialized"))
 
     def call(self, alias, args):
-        original = NAMES[alias]
+        original = alias if alias in ("ResolveTarget", "InvokeTarget") else NAMES[alias]
         try:
             self.start()
             result = self.rpc("tools/call", {"name": original, "arguments": args})

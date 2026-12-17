@@ -16,7 +16,7 @@ Use Claude Code, Codex or another stdio MCP client to interact with a Windows ap
 
 ### Automate forms and wait for UI changes
 
-The optional [Windows automation integration](docs/automation.md) adds 21 CursorTouch tools for accessibility snapshots, browser DOM extraction, bulk edits, local waits and system operations. Use `choose-main` for approved main access by default and select the child per call. System operations require separate confirmation.
+The optional [Windows automation integration](docs/automation.md) adds 21 CursorTouch tools and two local tools for accessibility snapshots, browser DOM extraction, bulk edits, local waits and system operations. Use `choose-main` for approved main access by default and select the child per call. System operations require separate confirmation.
 
 ### Keep using your mouse while the agent works
 
@@ -125,6 +125,10 @@ Run Codex or Claude Code on Linux while the Windows PC handles desktop input and
 | `close` | Request shutdown of the managed worker when free. |
 
 Use an exact window ID when names are ambiguous. After a crop, coordinates start at the top left of **the returned image**. A full-window result resets that origin. Moving a window updates its origin automatically. Resizing requires another screenshot.
+
+For repeated captures, pass the last full `frame` token as `since` to `screenshot`, `batch` or `act`. With a matching baseline, an unchanged frame returns text only. A small change returns a padded patch with its offset. **Add the offset to patch coordinates** before calling pointer tools. Explicit region crops still use their own image origin. Omit `since` for a fresh full image.
+
+With [Windows automation](docs/automation.md#one-off-sequences) on an approved main desktop, use `ui_sequence` for local waits, named clicks and keystrokes, or `ui_preview` for numbered targets.
 
 Example arguments for `batch` after inspecting an empty text editor with a focused field.
 

@@ -74,7 +74,7 @@ class Bridge:
                 raise ValueError("Each account needs a unique certificate")
             allowed = TOOLS if options.get("read_only") is False else READ_ONLY
             if desktop in ("choose", "choose-main") and allowed == TOOLS:
-                allowed = allowed | {"release_main"} | automation.NAMES.keys()
+                allowed = allowed | {"release_main"} | automation.NAMES.keys() | automation.SMART
                 if options.get("allow_system") is True:
                     self.system_clients.add(pin)
             self.clients[pin] = (label, allowed)

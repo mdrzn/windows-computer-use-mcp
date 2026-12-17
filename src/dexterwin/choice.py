@@ -84,6 +84,9 @@ class Choice(Router):
     def expire(self, deadline):
         with self.gate:
             if self.until == deadline:
+                from . import mcp_server as app
+
+                app._views.clear()
                 self.until = 0
                 self.owner = None
                 self.notice.hide()
@@ -109,7 +112,7 @@ class Choice(Router):
                 )
             args = dict(arguments)
             desktop = args.pop("desktop", self.default)
-            if name in automation.NAMES and desktop != "main":
+            if name in (automation.NAMES.keys() | automation.SMART) and desktop != "main":
                 return failure("Desktop-wide automation requires explicit main access.")
             if desktop == "child":
                 if owner == self.owner:
@@ -155,11 +158,12 @@ class Choice(Router):
             access.main_guard = valid
             try:
                 access.check()
+                self.notice.markers = None
                 if name == "ui_control" and args.get("release") is True:
                     self.notice.hide()
                 elif name not in ("status", "warmup", "close", "ui_control"):
                     self.notice.show()
-                if name in automation.NAMES:
+                if name in (automation.NAMES.keys() | automation.SMART):
                     if not automation.available():
                         return failure("Install the CursorTouch integration first.")
                     with exclusive(BASE / "desktop.lock"):
@@ -169,6 +173,14 @@ class Choice(Router):
                                 self.notice.hide()
                                 return failure("System operation declined or timed out.")
                         access.check()
+                        if name in automation.SMART:
+                            from .sequence import execute
+
+                            result = execute(name, args, self.backend, self.notice)
+                            access.check()
+                            if result.is_error:
+                                self.notice.hide()
+                            return result
                         result = self.backend.call(name, args)
                         if name not in (
                             "ui_snapshot",
