@@ -56,6 +56,7 @@ mcp = DesktopServer(
     "windows-computer-use-mcp",
     instructions=(
         "In choose modes, call status for approval before main tasks and release_main at the end. "
+        "Use ui_background for named native buttons or edits without pointer/focus fallback. "
         "On main prefer ui_sequence for one-off steps with local waits and exact control names, "
         "ui_preview for numbered controls, ui_snapshot for numeric IDs, use_dom=true for websites, ui_wait_for "
         "for readiness and ui_multi_edit for forms. Never mix desktop and image coordinates. "

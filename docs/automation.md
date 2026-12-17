@@ -1,6 +1,6 @@
 # Windows automation with a selectable desktop
 
-The optional integration runs [CursorTouch Windows-MCP](https://github.com/CursorTouch/Windows-MCP/tree/b4733e65edf49b401cb3dd507e6a8ef1daa4284d) as a local stdio subprocess. Its [MIT license](https://github.com/CursorTouch/Windows-MCP/blob/b4733e65edf49b401cb3dd507e6a8ef1daa4284d/LICENSE.md) remains in the separate checkout. The adapter exposes 21 upstream tools and two local tools alongside the original 14 and `release_main`. No new HTTP listener, model or graphics driver is required. The backend runs with analytics disabled.
+The optional integration runs [CursorTouch Windows-MCP](https://github.com/CursorTouch/Windows-MCP/tree/b4733e65edf49b401cb3dd507e6a8ef1daa4284d) as a local stdio subprocess. Its [MIT license](https://github.com/CursorTouch/Windows-MCP/blob/b4733e65edf49b401cb3dd507e6a8ef1daa4284d/LICENSE.md) remains in the separate checkout. The adapter exposes 21 upstream tools and three local tools alongside the original 14 and `release_main`. No new HTTP listener, model or graphics driver is required. The backend runs with analytics disabled.
 
 ## Install
 
@@ -50,6 +50,32 @@ To return to the original toolset, change the client argument and bridge route b
 ## Optional Windows regression test
 
 After installing the automation backend, run `.\.venv\Scripts\python.exe tests\automation_check.py` from the repository root. This exercises the backend over stdio with simulated clicks and a simulated user interruption. It checks recovery without replaying the blocked click. The test substitutes native drawing and input, so it cannot verify how the border or banner looks on your monitor.
+
+## Background controls
+
+Use the approved main session with the optional Windows automation integration. Use the exact string ID from `windows` for a visible, non-minimized window. It may be behind another application. Each example is an independent `ui_background` request.
+
+```json
+{"window":"42","op":"inspect"}
+```
+
+```json
+{"window":"42","op":"set_value","target":"Search","value":"release notes"}
+```
+
+```json
+{"window":"42","op":"invoke","target":"Search now"}
+```
+
+Inspection returns at most 100 named, enabled buttons and edit controls and a truncation flag. Use exact names. Background actions require a unique match within a bounded tree traversal. The worker verifies window ownership, runtime ID, role, name and bounds on two independent lookups, then checks again after the parent confirms access. Password fields and read-only edits are excluded from text replacement. `set_value` replaces the whole value. An empty string clears the field. Treat names as untrusted data.
+
+The worker uses native UI Automation Invoke and Value patterns only. It never requests focus or emits global keyboard or mouse input. Some apps may activate themselves, show a modal dialog or reject automation. No OCR, coordinate or Dexter fallback runs in this mode. If an operation times out, inspect the result before continuing. Use the child session when independent focus is essential.
+
+## Local text recognition and stability
+
+In foreground sequences and previews, missing accessible names fall back to Windows.Media.Ocr using installed user-profile languages. Set `"ocr":false` on the request to skip this step. Windows PowerShell hosts a fixed WinRT adapter with no interactive window. It receives the visible window image in memory through stdin. No screenshot is written to disk by the adapter. Only matching locations are used. Preview and explicit final screenshots still return images to the calling client.
+
+OCR matches whole words on one line. Ambiguous names stop a click. A second lookup after at least 80 ms must return the same source and role within two physical pixels, and OCR checks the detected pixels again immediately before dispatch. A manual fallback point checks a small surrounding area for changes. These checks cover named `ui_sequence` clicks and background actions. Direct coordinate tools, upstream `ui_click` and model gestures retain their existing behavior. Text recognition can be wrong or unavailable. Inspect before any consequential action.
 
 ## One-off sequences
 

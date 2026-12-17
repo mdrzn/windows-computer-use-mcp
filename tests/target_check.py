@@ -21,8 +21,8 @@ class Registry:
 
 desk = Mock()
 register(Registry(), get_desktop=lambda: desk)
-button = Node(name="Next", center=Node(x=32, y=54))
-other = Node(name="Save", center=Node(x=11, y=22))
+button = Node(control_type="Button", name="Next", center=Node(x=32, y=54))
+other = Node(control_type="Button", name="Save", center=Node(x=11, y=22))
 
 
 def state(*nodes):

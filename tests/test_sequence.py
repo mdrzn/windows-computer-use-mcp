@@ -19,6 +19,10 @@ def reply(text):
 
 class SequenceTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.object(sequence.ocr, "recognize", return_value=[]))
+        self.enterContext(
+            patch.object(app.capture.Grabber, "grab", return_value=Image.new("RGB", (500, 300)))
+        )
         self.backend = Mock()
         self.notice = Mock()
         self.w = winapi.Window(42, "demo", "chrome.exe", (0, 0, 500, 300))
@@ -39,13 +43,13 @@ class SequenceTests(unittest.TestCase):
         )
 
     def test_native(self):
-        self.backend.call.side_effect = [self.match, self.match, reply("invoked")]
+        self.backend.call.side_effect = [self.match, self.match, self.match, reply("invoked")]
         result = self.plan(
             {"op": "wait", "target": "Send"}, self.click, {"op": "type", "text": "ok"}, self.keys
         )
         self.assertFalse(result.is_error)
         self.assertEqual(self.run_input.call_count, 2)
-        self.assertEqual(self.backend.call.call_count, 3)
+        self.assertEqual(self.backend.call.call_count, 4)
         self.assertTrue(self.backend.call.call_args_list[0].args[1]["browser"])
 
     def test_ambiguous_never_retries(self):
@@ -56,9 +60,9 @@ class SequenceTests(unittest.TestCase):
         self.run_input.assert_not_called()
 
     def test_uncertain_never_retries(self):
-        self.backend.call.side_effect = [self.match, TimeoutError()]
+        self.backend.call.side_effect = [self.match, self.match, TimeoutError()]
         self.assertTrue(self.plan(dict(self.click, desktop_point=[40, 70])).is_error)
-        self.assertEqual(self.backend.call.call_count, 2)
+        self.assertEqual(self.backend.call.call_count, 3)
 
     def test_missing_and_point(self):
         self.backend.call.side_effect = [reply("{}"), reply("{}"), reply("clicked")]
@@ -131,3 +135,58 @@ class SequenceTests(unittest.TestCase):
             self.assertIn("Patch at", result.content[0].text)
             self.assertEqual(app._point(self.w, 450, 250), (450, 250))
         app._views.clear()
+
+    def test_control_moved(self):
+        for changed in (
+            reply("{}"),
+            reply('{"Send":{"x":43,"y":70,"source":"dom"}}'),
+            reply('{"Send":{"x":40,"y":70,"source":"uia"}}'),
+        ):
+            self.backend.call.side_effect = [self.match, changed]
+            self.assertTrue(self.plan(self.click, ocr=False).is_error)
+        self.assertTrue(all(c.args[0] == "ResolveTarget" for c in self.backend.call.call_args_list))
+
+    def test_ocr_stable(self):
+        self.backend.call.side_effect = [reply("{}"), reply("{}"), reply("clicked")]
+        rows = [{"words": [dict(text="SEND", x=30, y=60, w=20, h=20)]}]
+        with (
+            patch.object(sequence.ocr, "recognize", return_value=rows) as ocr,
+            patch.object(sequence, "verify_pixels") as verify,
+        ):
+            self.assertFalse(self.plan(self.click).is_error)
+            self.assertEqual(ocr.call_count, 2)
+            verify.assert_called_once()
+            self.backend.call.assert_called_with("ui_click", {"loc": [40, 70]})
+
+    def test_ocr_duplicate_or_stale(self):
+        self.backend.call.return_value = reply("{}")
+        rows = [{"words": [dict(text="Send", x=30, y=60, w=20, h=20)]}]
+        with patch.object(sequence.ocr, "recognize", return_value=rows * 2):
+            self.assertTrue(self.plan(self.click).is_error)
+        with patch.object(sequence.ocr, "recognize", return_value=rows):
+            self.assertTrue(self.plan(self.click).is_error)  # Mock returns full frame even for ROI.
+        self.assertTrue(all(c.args[0] == "ResolveTarget" for c in self.backend.call.call_args_list))
+
+    def test_no_background_fallback(self):
+        from dexterwin import background
+
+        with (
+            patch.object(winapi, "list_windows", return_value=[self.w]),
+            patch.object(background.win32process, "GetWindowThreadProcessId", return_value=(5, 6)),
+            patch.object(background, "call_worker", side_effect=TimeoutError()) as worker,
+            patch.object(winapi, "bring_to_front") as focus,
+            patch.object(winapi, "move_to") as move,
+        ):
+            for op in ["keys", "type", "launch", "click", "invoke"]:
+                result = sequence.execute(
+                    "ui_background",
+                    dict(window="42", op=op, target="Send"),
+                    self.backend,
+                    self.notice,
+                )
+                self.assertTrue(result.is_error)
+            worker.assert_called_once()
+            self.backend.call.assert_not_called()
+            self.run_input.assert_not_called()
+            move.assert_not_called()
+            focus.assert_not_called()

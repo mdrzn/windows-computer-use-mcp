@@ -50,7 +50,7 @@ SYSTEM = frozenset(name for name in NAMES if name.startswith("system_")) | {
 }
 
 
-SMART = {"ui_sequence", "ui_preview"}
+SMART = {"ui_sequence", "ui_preview", "ui_background"}
 
 
 def sensitive(name, args):

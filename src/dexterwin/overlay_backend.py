@@ -45,7 +45,10 @@ def register_targets(server, *, get_desktop, **kwargs):
                 elif matches:
                     node = matches[0]
                     results[name] = dict(
-                        x=node.center.x, y=node.center.y, source="dom" if dom else "uia"
+                        x=node.center.x,
+                        y=node.center.y,
+                        role=node.control_type,
+                        source="dom" if dom else "uia",
                     )
             if len(results) == len(names):
                 break

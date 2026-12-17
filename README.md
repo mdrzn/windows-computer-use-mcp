@@ -16,7 +16,13 @@ Use Claude Code, Codex or another stdio MCP client to interact with a Windows ap
 
 ### Automate forms and wait for UI changes
 
-The optional [Windows automation integration](docs/automation.md) adds 21 CursorTouch tools and two local tools for accessibility snapshots, browser DOM extraction, bulk edits, local waits and system operations. Use `choose-main` for approved main access by default and select the child per call. System operations require separate confirmation.
+The optional [Windows automation integration](docs/automation.md) adds 21 CursorTouch tools and three local tools for accessibility snapshots, browser DOM extraction, bulk edits, local waits and system operations. Use `choose-main` for approved main access by default and select the child per call. System operations require separate confirmation.
+
+### Background buttons and text fields
+
+On the approved main desktop, [`ui_background`](docs/automation.md#background-controls) can inspect named controls, invoke a native button or replace a named edit field without global mouse or keyboard input. Applications can still activate themselves. Unsupported controls fail closed.
+
+For foreground work, `ui_sequence` and `ui_preview` can find text locally with Windows OCR when accessibility lookup misses. Named clicks require a second stable match. No OCR model download or cloud service is needed.
 
 ### Keep using your mouse while the agent works
 

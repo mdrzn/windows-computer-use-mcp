@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 from mcp_types import CallToolResult, Tool
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import access, winapi
+from . import access, winapi, capture, ocr
 from .child import failure
 
 Name = Annotated[str, Field(min_length=1, max_length=256, pattern=r"\S")]
@@ -42,6 +42,7 @@ class Keys(Strict):
 
 
 class Plan(Strict):
+    ocr: bool = True
     window: Name
     launch: Name | None = None
     steps: list[Wait | Click | Type | Keys] = Field(min_length=1, max_length=12)
@@ -50,19 +51,27 @@ class Plan(Strict):
 
 
 class Preview(Strict):
+    ocr: bool = True
     window: Name
     targets: list[Name] = Field(min_length=1, max_length=12)
     show: bool = True
 
 
 def catalog():
+    from .background import Background
+
     return [
+        Tool(
+            name="ui_background",
+            input_schema=Background.model_json_schema(),
+            description="Approved main only. Use numeric window ID as string. inspect lists named buttons and edits; invoke presses a unique named button, set_value replaces a named edit using value. No global input or focus fallback. Apps may activate themselves.",
+        ),
         Tool(
             name="ui_sequence",
             input_schema=Plan.model_json_schema(),
             description=(
                 "Main only. Run 1-12 local steps against the foreground window ID or title. "
-                "wait/click target exact accessible names (DOM then UIA); wait_window target "
+                "wait/click use exact DOM, UIA then local OCR (ocr=false disables). Click checks twice. wait_window target "
                 "explicitly changes the foreground binding. type and keys use current focus. "
                 "Optional launch app name requires separate approval. Fallback only on absence: "
                 "provide desktop_point in physical pixels OR opt into Dexter on the last click. "
@@ -125,7 +134,7 @@ def rpc(backend, name, args):
     return result.content[0].text
 
 
-def resolve(backend, w, names):
+def resolve(backend, w, names, use_ocr=True):
     browser = w.process.lower() in {
         "chrome.exe",
         "msedge.exe",
@@ -135,15 +144,50 @@ def resolve(backend, w, names):
         "vivaldi.exe",
     }
     raw = rpc(backend, "ResolveTarget", dict(hwnd=w.hwnd, browser=browser, names=names))
-    return json.loads(raw)
+    found = json.loads(raw)
+    missing = [n for n in names if n not in found]
+    if use_ocr and missing:
+        rect = winapi.visible_rect(w.hwnd)
+        winapi.check_focus(w.hwnd)
+        with capture.Grabber() as grab:
+            img = grab.grab(rect)
+        lines = ocr.recognize(img)
+        access.check()
+        winapi.check_focus(w.hwnd)
+        if rect != winapi.visible_rect(w.hwnd):
+            raise Halt("Window moved during OCR")
+        for key, match in ocr.matches(lines, missing, rect).items():
+            if not match.get("ambiguous"):
+                box = match["box"]
+                match["pixels"] = img.crop(box).tobytes()
+                match["area"] = tuple(int(v + rect[i % 2]) for i, v in enumerate(box))
+            found[key] = match
+    return found
+
+
+def stable(first, second):
+    if (
+        not second
+        or second.get("ambiguous")
+        or first["source"] != second["source"]
+        or first.get("role") != second.get("role")
+        or any(abs(first[k] - second[k]) > 2 for k in ("x", "y"))
+    ):
+        raise Halt("Target changed during verification")
+    return second
+
+
+def verify_pixels(area, previous):
+    with capture.Grabber() as grab:
+        if grab.grab(area).tobytes() != previous:
+            raise Halt("Target changed before click")
 
 
 def preview(request, w, backend, notice, guard):
     from PIL import ImageDraw
-    from . import capture
 
     rect = winapi.visible_rect(w.hwnd)
-    matches = resolve(backend, w, request.targets)
+    matches = resolve(backend, w, request.targets, request.ocr)
     guard()
     points, details = [], []
     with capture.Grabber() as grab:
@@ -178,6 +222,10 @@ def preview(request, w, backend, notice, guard):
 def execute(name, args, backend, notice):
     from . import mcp_server as app
 
+    if name == "ui_background":
+        from . import background
+
+        return background.execute(args)
     previewing = name == "ui_preview"
     try:
         request = (Preview if previewing else Plan).model_validate(args)
@@ -249,7 +297,7 @@ def execute(name, args, backend, notice):
                 continue
             until = time.monotonic() + (step.seconds if isinstance(step, Wait) else 0)
             while True:
-                match = resolve(backend, w, [step.target]).get(step.target)
+                match = resolve(backend, w, [step.target], request.ocr).get(step.target)
                 guard()
                 if match or time.monotonic() >= until:
                     break
@@ -275,6 +323,20 @@ def execute(name, args, backend, notice):
                     raise Halt("No control found")
                 point = tuple(step.desktop_point)
                 method = "point"
+                winapi.check_target(w.hwnd, point)
+                x, y = point
+                left, top, right, bottom = winapi.visible_rect(w.hwnd)
+                area = (
+                    max(left, x - 16),
+                    max(top, y - 16),
+                    min(right, x + 17),
+                    min(bottom, y + 17),
+                )
+                with capture.Grabber() as grab:
+                    pixels = grab.grab(area).tobytes()
+                time.sleep(0.08)
+                guard()
+                verify_pixels(area, pixels)
             else:
                 point = match["x"], match["y"]
                 method = match["source"]
@@ -283,6 +345,17 @@ def execute(name, args, backend, notice):
                 done.append("wait/" + method)
                 continue
             if match:
+                time.sleep(0.08)
+                guard()
+                match = stable(
+                    match, resolve(backend, w, [step.target], request.ocr).get(step.target)
+                )
+                guard()
+                point = match["x"], match["y"]
+                winapi.check_target(w.hwnd, point)
+                if method == "ocr":
+                    verify_pixels(match["area"], match["pixels"])
+            if match and method != "ocr":
                 mode = rpc(
                     backend,
                     "InvokeTarget",
